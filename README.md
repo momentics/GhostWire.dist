@@ -29,6 +29,7 @@ Here you will find:
 | [`docs/abi-policy.md`](docs/abi-policy.md) | Full FFI C/C++ API documentation with examples for C, C++, Python |
 | [`docs/platform-matrix.md`](docs/platform-matrix.md) | Supported platforms and architectures matrix |
 | [`docs/LICENSE`](docs/LICENSE) | Licensing terms |
+| [`example/`](example/) | Working example: header, config, Python wrapper, test script |
 | [`install/`](install/) | Scripts for programmatic release downloading |
 
 ---
@@ -44,14 +45,17 @@ Or use the automated install scripts:
 **PowerShell (Windows):**
 
 ```powershell
-.\install\fetch.ps1 -Version 1.0.6 -Asset ghostwire-windows-x86_64.zip
+.\install\fetch.ps1 -Version 1.0.11 -Asset ghostwire-1.0.11-windows-x86_64.zip
 ```
 
 **Bash (Linux/macOS):**
 
 ```bash
-./install/fetch.sh 1.0.6 ghostwire-linux-x86_64.tar.gz
+./install/fetch.sh 1.0.11 ghostwire-1.0.11-linux-x86_64.tar.gz
 ```
+
+Asset names embed the version. Exact asset names and SHA-256 checksums for
+the current release — in [`docs/platform-matrix.md`](docs/platform-matrix.md).
 
 ### 2. Link the Library
 
@@ -107,19 +111,19 @@ Once GhostWire is running:
 
 ## Supported Platforms
 
-| Platform | Architecture | Format | Status |
+| Platform | Architecture | Format | Status (1.0.11) |
 |---|---|---|---|
-| **Windows** | x86_64 | `.dll` + `.lib` | ✅ |
+| **Windows** | x86_64 | `.dll` | ✅ |
 | **Linux** | x86_64 | `.so` | ✅ |
 | **macOS** | x86_64 | `.dylib` | ✅ |
 | **macOS** | aarch64 (Apple Silicon) | `.dylib` | ✅ |
 | **Android** | arm64-v8a | `.so` | ✅ |
-| **Android** | armeabi-v7a | `.so` | ✅ |
-| **Android** | x86_64 | `.so` | ✅ |
-| **Android** | x86 | `.so` | ✅ |
+| **Android** | armeabi-v7a | `.so` | ⏳ not in current release |
+| **Android** | x86_64 | `.so` | ⏳ not in current release |
+| **Android** | x86 | `.so` | ⏳ not in current release |
 | **iOS** | arm64 (device) | `.a` | ✅ |
-| **iOS** | arm64 (simulator) | `.a` | ✅ |
-| **iOS** | x86_64 (simulator) | `.a` | ✅ |
+| **iOS** | arm64 (simulator) | `.a` | ⏳ not in current release |
+| **iOS** | x86_64 (simulator) | `.a` | ⏳ not in current release |
 
 Details in [`docs/platform-matrix.md`](docs/platform-matrix.md).
 
@@ -131,11 +135,12 @@ The library exposes a **C API** via `ghostwire.h`:
 
 | Function | Description |
 |---|---|
+| `ghostwire_proxy_create(json)` | Create proxy from a JSON config string |
 | `ghostwire_proxy_create_from_file(path)` | Create proxy from config file |
 | `ghostwire_proxy_start(proxy)` | Start SOCKS5 server |
 | `ghostwire_proxy_stop(proxy)` | Stop SOCKS5 server |
 | `ghostwire_proxy_free(proxy)` | Free resources |
-| `ghostwire_proxy_is_running(proxy)` | Check if proxy is running |
+| `ghostwire_proxy_get_state(proxy)` | Get state (OFFLINE / ONLINE / DEGRADED) |
 | `ghostwire_proxy_get_stats(proxy, &out)` | Get statistics (connections, traffic, errors) |
 
 All functions are `extern "C"` and safe to call from C++.
@@ -148,12 +153,14 @@ Full documentation with integration examples for **C**, **C++**, **Python**, **A
 
 GhostWire operates alongside a `config.json` file that defines:
 
-- SOCKS5 server address and port
-- masked HTTPS connection parameters
-- IP rotation settings
-- Other anti-DPI protection options
+- `datacenters` — Telegram data center list: WebSocket endpoints
+  (hostname, media hostname, path, port, protocol) and pinned IP endpoints
+  with SNI
+- `ip_detection` — Telegram IP ranges (CIDR) and the IP → DC mapping used
+  for routing and availability checks
 
-Example `config.json` structure and all available options are described in the main library documentation.
+A working example config is provided in
+[`example/config.json`](example/config.json).
 
 ---
 
@@ -181,10 +188,17 @@ Full license text — in [`docs/LICENSE`](docs/LICENSE).
 ```
 .
 ├── README.md                 ← This file
+├── README_ru.md              ← Russian version
 ├── docs/
 │   ├── abi-policy.md         ← FFI API documentation with examples
 │   ├── platform-matrix.md    ← Platform compatibility matrix
 │   └── LICENSE               ← License terms
+├── example/
+│   ├── config.json           ← Working example config
+│   ├── ghostwire.dll         ← Prebuilt library (Windows)
+│   ├── libghostwire.so       ← Prebuilt library (Linux)
+│   ├── ghostwire.py          ← Full-featured Python wrapper
+│   └── test_proxy.py         ← Runnable test/monitor script
 ├── install/
 │   ├── fetch.ps1             ← PowerShell script for downloading releases
 │   └── fetch.sh              ← Bash script for downloading releases

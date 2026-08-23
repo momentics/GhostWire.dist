@@ -29,6 +29,7 @@ GhostWire — это **бинарная библиотека**, а не само
 | [`docs/abi-policy.md`](docs/abi-policy.md) | Полная документация по FFI C/C++ API с примерами для C, C++, Python |
 | [`docs/platform-matrix.md`](docs/platform-matrix.md) | Матрица поддерживаемых платформ и архитектур |
 | [`docs/LICENSE`](docs/LICENSE) | Лицензионное соглашение |
+| [`example/`](example/) | Рабочий пример: заголовок, конфиг, Python-обёртка, тестовый скрипт |
 | [`install/`](install/) | Скрипты для программного скачивания релизов |
 
 ---
@@ -44,14 +45,17 @@ GhostWire — это **бинарная библиотека**, а не само
 **PowerShell (Windows):**
 
 ```powershell
-.\install\fetch.ps1 -Version 1.0.6 -Asset ghostwire-windows-x86_64.zip
+.\install\fetch.ps1 -Version 1.0.11 -Asset ghostwire-1.0.11-windows-x86_64.zip
 ```
 
 **Bash (Linux/macOS):**
 
 ```bash
-./install/fetch.sh 1.0.6 ghostwire-linux-x86_64.tar.gz
+./install/fetch.sh 1.0.11 ghostwire-1.0.11-linux-x86_64.tar.gz
 ```
+
+Имена ассетов включают версию. Точные имена ассетов и SHA-256 контрольные
+суммы текущего релиза — в [`docs/platform-matrix.md`](docs/platform-matrix.md).
 
 ### 2. Подключите библиотеку
 
@@ -107,19 +111,19 @@ print("Proxy running!")
 
 ## Поддерживаемые платформы
 
-| Платформа | Архитектура | Формат | Статус |
+| Платформа | Архитектура | Формат | Статус (1.0.11) |
 |---|---|---|---|
-| **Windows** | x86_64 | `.dll` + `.lib` | ✅ |
+| **Windows** | x86_64 | `.dll` | ✅ |
 | **Linux** | x86_64 | `.so` | ✅ |
 | **macOS** | x86_64 | `.dylib` | ✅ |
 | **macOS** | aarch64 (Apple Silicon) | `.dylib` | ✅ |
 | **Android** | arm64-v8a | `.so` | ✅ |
-| **Android** | armeabi-v7a | `.so` | ✅ |
-| **Android** | x86_64 | `.so` | ✅ |
-| **Android** | x86 | `.so` | ✅ |
+| **Android** | armeabi-v7a | `.so` | ⏳ нет в текущем релизе |
+| **Android** | x86_64 | `.so` | ⏳ нет в текущем релизе |
+| **Android** | x86 | `.so` | ⏳ нет в текущем релизе |
 | **iOS** | arm64 (device) | `.a` | ✅ |
-| **iOS** | arm64 (simulator) | `.a` | ✅ |
-| **iOS** | x86_64 (simulator) | `.a` | ✅ |
+| **iOS** | arm64 (simulator) | `.a` | ⏳ нет в текущем релизе |
+| **iOS** | x86_64 (simulator) | `.a` | ⏳ нет в текущем релизе |
 
 Подробности — в [`docs/platform-matrix.md`](docs/platform-matrix.md).
 
@@ -131,11 +135,12 @@ print("Proxy running!")
 
 | Функция | Описание |
 |---|---|
+| `ghostwire_proxy_create(json)` | Создать прокси из JSON-строки конфигурации |
 | `ghostwire_proxy_create_from_file(path)` | Создать прокси из файла конфигурации |
 | `ghostwire_proxy_start(proxy)` | Запустить SOCKS5-сервер |
 | `ghostwire_proxy_stop(proxy)` | Остановить SOCKS5-сервер |
 | `ghostwire_proxy_free(proxy)` | Освободить ресурсы |
-| `ghostwire_proxy_is_running(proxy)` | Проверить, работает ли прокси |
+| `ghostwire_proxy_get_state(proxy)` | Получить состояние (OFFLINE / ONLINE / DEGRADED) |
 | `ghostwire_proxy_get_stats(proxy, &out)` | Получить статистику (подключения, трафик, ошибки) |
 
 Все функции безопасны для вызова из C++ (`extern "C"`).
@@ -148,10 +153,14 @@ print("Proxy running!")
 
 GhostWire работает в связке с файлом `config.json`, который определяет:
 
-- Адрес и порт SOCKS5-сервера
-- Параметры и Настройка анти-DPI защиты
+- `datacenters` — список дата-центров Telegram: WebSocket-эндпоинты
+  (hostname, media hostname, path, порт, протокол) и закреплённые IP-эндпоинты
+  с SNI
+- `ip_detection` — IP-диапазоны Telegram (CIDR) и сопоставление IP → DC,
+  используемое для маршрутизации и проверок доступности
 
-Пример структуры `config.json` и все доступные опции описаны в основной документации к библиотеке.
+Рабочий пример конфигурации —
+[`example/config.json`](example/config.json).
 
 ---
 
@@ -179,10 +188,17 @@ GhostWire работает в связке с файлом `config.json`, кот
 ```
 .
 ├── README.md                 ← Этот файл
+├── README_ru.md              ← Русская версия
 ├── docs/
 │   ├── abi-policy.md         ← Документация по FFI API с примерами
 │   ├── platform-matrix.md    ← Матрица платформ
 │   └── LICENSE               ← Лицензия
+├── example/
+│   ├── config.json           ← Рабочий пример конфигурации
+│   ├── ghostwire.dll         ← Готовая библиотека (Windows)
+│   ├── libghostwire.so       ← Готовая библиотека (Linux)
+│   ├── ghostwire.py          ← Полноценный Python-обёртка
+│   └── test_proxy.py         ← Запускаемый тест/мониторинг
 ├── install/
 │   ├── fetch.ps1             ← PowerShell-скрипт для скачивания релизов
 │   └── fetch.sh              ← Bash-скрипт для скачивания релизов
