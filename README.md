@@ -29,7 +29,7 @@ Here you will find:
 | [`docs/abi-policy.md`](docs/abi-policy.md) | Full FFI C/C++ API documentation with examples for C, C++, Python |
 | [`docs/platform-matrix.md`](docs/platform-matrix.md) | Supported platforms and architectures matrix |
 | [`docs/LICENSE`](docs/LICENSE) | Licensing terms |
-| [`example/`](example/) | Working example: header, config, Python wrapper, test script |
+| [`example/`](example/) | Python example with a config and GhostWire 1.0.12 libraries for Windows and Linux x86_64 |
 | [`install/`](install/) | Scripts for programmatic release downloading |
 
 ---
@@ -45,21 +45,23 @@ Or use the automated install scripts:
 **PowerShell (Windows):**
 
 ```powershell
-.\install\fetch.ps1 -Version 1.0.11 -Asset ghostwire-1.0.11-windows-x86_64.zip
+.\install\fetch.ps1 -Version 1.0.12 -Asset ghostwire-1.0.12-windows-x86_64.zip
 ```
 
-**Bash (Linux/macOS):**
+**Shell (Linux x86_64)**
 
 ```bash
-./install/fetch.sh 1.0.11 ghostwire-1.0.11-linux-x86_64.tar.gz
+sh ./install/fetch.sh 1.0.12 ghostwire-1.0.12-linux-x86_64.tar.gz
 ```
 
-Asset names embed the version. Exact asset names and SHA-256 checksums for
-the current release — in [`docs/platform-matrix.md`](docs/platform-matrix.md).
+Asset names and SHA-256 checksums for all platforms are listed in the
+[platform matrix](docs/platform-matrix.md).
 
 ### 2. Link the Library
 
-Extract the artifact and include `ghostwire.h` in your project. See [`docs/abi-policy.md`](docs/abi-policy.md) for examples.
+Extract the platform archive and use the bundled `include/ghostwire.h` for C or C++.
+Run the examples from the directory containing the library and `config.json`.
+Use the [example configuration](example/config.json) to get started.
 
 **C (minimal example):**
 
@@ -71,8 +73,11 @@ int main(void) {
     GwProxy* proxy = ghostwire_proxy_create_from_file("config.json");
     if (!proxy) return 1;
 
-    ghostwire_proxy_start(proxy);
-    printf("Proxy running on 127.0.0.1:1080\n");
+    if (ghostwire_proxy_start(proxy) != 0) {
+        ghostwire_proxy_free(proxy);
+        return 1;
+    }
+    puts("Proxy running. Press Enter to stop.");
 
     getchar();  /* Runs until you press Enter */
 
@@ -86,11 +91,33 @@ int main(void) {
 
 ```python
 import ctypes
+import sys
+from pathlib import Path
 
-lib = ctypes.CDLL("ghostwire.dll")  # or libghostwire.so / libghostwire.dylib
+names = {"win32": "ghostwire.dll", "darwin": "libghostwire.dylib"}
+lib = ctypes.CDLL(str(Path.cwd() / names.get(sys.platform, "libghostwire.so")))
+lib.ghostwire_proxy_create_from_file.argtypes = [ctypes.c_char_p]
+lib.ghostwire_proxy_create_from_file.restype = ctypes.c_void_p
+lib.ghostwire_proxy_start.argtypes = [ctypes.c_void_p]
+lib.ghostwire_proxy_start.restype = ctypes.c_int
+lib.ghostwire_proxy_stop.argtypes = [ctypes.c_void_p]
+lib.ghostwire_proxy_stop.restype = None
+lib.ghostwire_proxy_free.argtypes = [ctypes.c_void_p]
+lib.ghostwire_proxy_free.restype = None
+
 proxy = lib.ghostwire_proxy_create_from_file(b"config.json")
-lib.ghostwire_proxy_start(proxy)
-print("Proxy running!")
+if not proxy:
+    raise RuntimeError("Failed to load config.json")
+
+try:
+    if lib.ghostwire_proxy_start(proxy) != 0:
+        raise RuntimeError("Failed to start the proxy")
+    try:
+        input("Proxy running. Press Enter to stop.")
+    finally:
+        lib.ghostwire_proxy_stop(proxy)
+finally:
+    lib.ghostwire_proxy_free(proxy)
 ```
 
 Full examples for C, C++, and Python are in [`docs/abi-policy.md`](docs/abi-policy.md).
@@ -111,10 +138,10 @@ Once GhostWire is running:
 
 ## Supported Platforms
 
-| Platform | Architecture | Format | Status (1.0.11) |
+| Platform | Architecture | Format | Status (1.0.12) |
 |---|---|---|---|
-| **Windows** | x86_64 | `.dll` | ✅ |
-| **Linux** | x86_64 | `.so` | ✅ |
+| **Windows** | x86_64 | `.dll` | ✅ Windows 7 SP1 and later |
+| **Linux** | x86_64 | `.so` | ✅ glibc 2.30 or later |
 | **macOS** | x86_64 | `.dylib` | ✅ |
 | **macOS** | aarch64 (Apple Silicon) | `.dylib` | ✅ |
 | **Android** | arm64-v8a | `.so` | ✅ |
@@ -161,6 +188,9 @@ GhostWire operates alongside a `config.json` file that defines:
 
 A working example config is provided in
 [`example/config.json`](example/config.json).
+
+In 1.0.12, the default WebSocket connection timeout is 2 seconds.
+Availability checks evaluate each data center independently. [Release notes](https://github.com/momentics/GhostWire.dist/releases/tag/1.0.12)
 
 ---
 

@@ -1,6 +1,6 @@
 # GhostWire — How to Use the FFI C/C++ API
 
-This document describes the public FFI API as of **GhostWire 1.0.11**.
+This document describes the public FFI API as of **GhostWire 1.0.12**.
 
 GhostWire is a config-driven SOCKS5-to-WebSocket proxy library with anti-DPI
 protection. It exposes a plain C API through `include/ghostwire.h` that can be
@@ -97,7 +97,9 @@ All functions are `extern "C"` and safe to call from C++.
 
 ## C Examples
 
-### C Example — Create from config file {#c-example-file}
+<a id="c-example-file"></a>
+
+### C Example — Create from config file
 
 ```c
 #include <stdio.h>
@@ -128,24 +130,21 @@ int main(void) {
 }
 ```
 
-Link on Linux:
+Build on Linux from the unpacked archive directory with the example source
+and your `config.json` next to the library.
 
 ```bash
-gcc -o proxy_example proxy_example.c -L<lib_dir> -lghostwire -ldl -lpthread
+gcc -o proxy_example proxy_example.c -I./include -L. -lghostwire -Wl,-rpath,'$ORIGIN'
 ```
 
-Link on macOS:
+On macOS, follow the linking commands in [macOS .dylib](#macos-dylib).
 
-```bash
-gcc -o proxy_example proxy_example.c -L<lib_dir> -lghostwire
-```
+On Windows with MSVC, use the `LoadLibrary` example or generate the import
+library before linking. [Windows DLL](#windows-dll)
 
-Link on Windows (MSVC): the 1.0.11 release does **not** ship an import
-library (`.lib`), so use the `LoadLibrary` pattern from
-[Using the Shared Library](#windows-dll), or generate an import library from
-the DLL first (see [Windows DLL](#windows-dll)).
+<a id="c-example-stats"></a>
 
-### C Example — Monitor stats {#c-example-stats}
+### C Example — Monitor stats
 
 ```c
 #include <stdio.h>
@@ -222,9 +221,13 @@ int main(void) {
 
 ---
 
+<a id="cpp-examples"></a>
+
 ## C++ Examples
 
-### C++ RAII Wrapper {#cpp-raii}
+<a id="cpp-raii"></a>
+
+### C++ RAII Wrapper
 
 ```cpp
 #include <iostream>
@@ -330,20 +333,16 @@ int main() {
 }
 ```
 
-Link on Linux:
+Build on Linux from the unpacked archive directory.
 
 ```bash
-g++ -std=c++17 -o cpp_example main.cpp -L<lib_dir> -lghostwire -lpthread
+g++ -std=c++17 -o cpp_example main.cpp -I./include -L. -lghostwire -pthread -Wl,-rpath,'$ORIGIN'
 ```
 
-Link on macOS:
+On macOS, use `clang++ -std=c++17` with the linking steps for C. [macOS .dylib](#macos-dylib)
 
-```bash
-g++ -std=c++17 -o cpp_example main.cpp -L<lib_dir> -lghostwire
-```
-
-Link on Windows (MSVC): same as the C example — use `LoadLibrary` or a
-generated import library (see [Windows DLL](#windows-dll)).
+On Windows with MSVC, generate the import library and link it into the C++
+program. [Windows DLL](#windows-dll)
 
 ---
 
@@ -351,19 +350,18 @@ generated import library (see [Windows DLL](#windows-dll)).
 
 ### Python ctypes (minimal)
 
+Run from the directory containing the library and your `config.json`.
+
 ```python
 import ctypes
-import os
+import sys
 import time
 from enum import IntEnum
+from pathlib import Path
 
 # --- Load library -----------------------------------------------------------
-if os.name == "nt":
-    lib = ctypes.CDLL("ghostwire.dll")
-elif os.uname().sysname == "Darwin":
-    lib = ctypes.CDLL("libghostwire.dylib")
-else:
-    lib = ctypes.CDLL("libghostwire.so")
+names = {"win32": "ghostwire.dll", "darwin": "libghostwire.dylib"}
+lib = ctypes.CDLL(str(Path.cwd() / names.get(sys.platform, "libghostwire.so")))
 
 # --- Types -------------------------------------------------------------------
 class ProxyState(IntEnum):
@@ -419,20 +417,24 @@ proxy = lib.ghostwire_proxy_create_from_file(b"config.json")
 if not proxy:
     raise RuntimeError("Failed to create proxy")
 
-lib.ghostwire_proxy_start(proxy)
-print("Proxy running!")
+try:
+    if lib.ghostwire_proxy_start(proxy) != 0:
+        raise RuntimeError("Failed to start the proxy")
+    print("Proxy running!")
 
-for _ in range(6):
-    time.sleep(10)
-    state = ProxyState(lib.ghostwire_proxy_get_state(proxy))
-    stats = ProxyStats()
-    lib.ghostwire_proxy_get_stats(proxy, ctypes.byref(stats))
-    print(f"State: {state.name} | Active: {stats.active_connections} | Total: {stats.total_connections}")
-    if state is ProxyState.OFFLINE:
-        break
-
-lib.ghostwire_proxy_stop(proxy)
-lib.ghostwire_proxy_free(proxy)
+    try:
+        for _ in range(6):
+            time.sleep(10)
+            state = ProxyState(lib.ghostwire_proxy_get_state(proxy))
+            stats = ProxyStats()
+            lib.ghostwire_proxy_get_stats(proxy, ctypes.byref(stats))
+            print(f"State: {state.name} | Active: {stats.active_connections} | Total: {stats.total_connections}")
+            if state is ProxyState.OFFLINE:
+                break
+    finally:
+        lib.ghostwire_proxy_stop(proxy)
+finally:
+    lib.ghostwire_proxy_free(proxy)
 ```
 
 A full-featured Python wrapper (context manager, stats dataclass, state
@@ -446,8 +448,10 @@ and a runnable monitor script in
 
 ### Windows DLL
 
-The 1.0.11 release ships `ghostwire.dll` **without** an import library
-(`ghostwire.lib`). Two options:
+The 1.0.12 Windows x86_64 build supports Windows 7 SP1 and later. [Release notes](https://github.com/momentics/GhostWire.dist/releases/tag/1.0.12)
+
+Use `LoadLibrary` to link at runtime, or generate `ghostwire.lib` for
+linking at build time.
 
 **Option A — load dynamically at runtime (recommended):**
 
@@ -480,14 +484,23 @@ int main(void) {
     }
 
     GwProxy* proxy = create("config.json");
-    if (proxy) {
-        start(proxy);
-        printf("Proxy running via LoadLibrary!\n");
-        /* ... */
-        stop(proxy);
-        free_p(proxy);
+    if (!proxy) {
+        fprintf(stderr, "Failed to load config.json\n");
+        FreeLibrary(hmod);
+        return 1;
     }
 
+    if (start(proxy) != 0) {
+        fprintf(stderr, "Failed to start proxy\n");
+        free_p(proxy);
+        FreeLibrary(hmod);
+        return 1;
+    }
+
+    puts("Proxy running. Press Enter to stop.");
+    getchar();
+    stop(proxy);
+    free_p(proxy);
     FreeLibrary(hmod);
     return 0;
 }
@@ -496,11 +509,11 @@ int main(void) {
 Compile with:
 
 ```bat
-cl /I<include_dir> myprogram.c
+cl /Iinclude myprogram.c
 ```
 
-Place `ghostwire.dll` in the same directory as your executable or on
-`%PATH%`.
+Place `ghostwire.dll` next to your executable and run it from the directory
+containing `config.json`.
 
 **Option B — generate an import library, then link normally:**
 
@@ -522,13 +535,16 @@ Then run the MSVC `lib` tool and link as usual:
 
 ```bat
 lib /def:ghostwire.def /machine:x64 /out:ghostwire.lib
-cl /I<include_dir> myprogram.c ghostwire.lib
+cl /Iinclude proxy_example.c ghostwire.lib
 ```
 
 ### Linux .so
 
+The 1.0.12 Linux x86_64 library requires glibc 2.30 or later. Build and run
+from the unpacked archive directory, with `config.json` next to the library.
+
 ```bash
-gcc -o myprogram myprogram.c -L<lib_dir> -lghostwire
+gcc -o myprogram myprogram.c -I./include -L. -lghostwire -Wl,-rpath,'$ORIGIN'
 ```
 
 Or with explicit `dlopen`:
@@ -539,32 +555,49 @@ Or with explicit `dlopen`:
 #include "ghostwire.h"
 
 int main(void) {
-    void* handle = dlopen("libghostwire.so", RTLD_NOW);
+    void* handle = dlopen("./libghostwire.so", RTLD_NOW);
     if (!handle) {
         fprintf(stderr, "dlopen: %s\n", dlerror());
         return 1;
     }
 
     typedef GwProxy* (*create_fn)(const char*);
+    typedef void (*free_fn)(GwProxy*);
     create_fn create = (create_fn)dlsym(handle, "ghostwire_proxy_create_from_file");
-    if (create) {
-        GwProxy* proxy = create("config.json");
-        /* ... */
+    free_fn free_proxy = (free_fn)dlsym(handle, "ghostwire_proxy_free");
+    if (!create || !free_proxy) {
+        fprintf(stderr, "Required GhostWire exports are missing\n");
+        dlclose(handle);
+        return 1;
     }
 
+    GwProxy* proxy = create("config.json");
+    if (!proxy) {
+        fprintf(stderr, "Failed to load config.json\n");
+        dlclose(handle);
+        return 1;
+    }
+    /* Use the proxy here. Stop it before freeing it if you started it. */
+    free_proxy(proxy);
     dlclose(handle);
     return 0;
 }
 ```
 
 ```bash
-gcc -o myprogram myprogram.c -ldl
+gcc -o myprogram myprogram.c -I./include -ldl
 ```
 
 ### macOS .dylib
 
+The macOS 1.0.12 archives use absolute build paths as the library install
+names. After linking, point your executable at the copy beside it.
+
 ```bash
-gcc -o myprogram myprogram.c -L<lib_dir> -lghostwire
+clang -o myprogram myprogram.c -I./include -L. -lghostwire
+install_name_tool -change "$(otool -D ./libghostwire.dylib | sed -n '2p')" \
+  '@loader_path/libghostwire.dylib' ./myprogram
+codesign --force --sign - ./myprogram
 ```
 
 ---
@@ -575,7 +608,7 @@ GhostWire can be used as a local SOCKS5 proxy on mobile devices.
 
 ### Android
 
-The 1.0.11 release ships a single `libghostwire.so` for `arm64-v8a`:
+The 1.0.12 release ships a single `libghostwire.so` for `arm64-v8a`.
 
 | ABI | Library path in release artifact | Status |
 |---|---|---|
@@ -678,7 +711,7 @@ The `.so` can be linked through the platform's standard FFI mechanism
 
 ### iOS
 
-The 1.0.11 release ships a single static library for `arm64` (device):
+The 1.0.12 release ships a single static library for `arm64` (device).
 
 | Architecture | Library path in release artifact | Status |
 |---|---|---|
@@ -751,8 +784,8 @@ xcodebuild -create-xcframework \
 
 ## Release Artifact Layout
 
-Each platform artifact for 1.0.11 contains the public header, the library,
-this document (`HOWTO`), and the license:
+Each platform archive for 1.0.12 contains the public header, the library,
+an API guide (`HOWTO`), and the license.
 
 ```
 ghostwire-<platform>-<arch>/
